@@ -1,212 +1,107 @@
-#include "UI.hpp"
+#include "App.hpp"
 #include "imgui.h"
-#include <array>
-#include <cstring>
+#include "imgui_impl_opengl3.h"
+#include "imgui_impl_sdl2.h"
+#include <SDL.h>
+#include <SDL_opengl.h>
+#include <filesystem>
 
-namespace rutubeyou::ui {
+int main(int argc, char* argv[]) {
+    (void)argc;
+    (void)argv;
 
-std::string tab_title(NavTab tab) {
-    switch (tab) {
-        case NavTab::Home:           return "Главная";
-        case NavTab::Catalog:        return "Каталог";
-        case NavTab::MyStuff:        return "Моё";
-        case NavTab::CatalogItems:   return "Кино и сериалы";
-        case NavTab::MyItems:        return "Детям";
-        case NavTab::TvChannels:     return "ТВ-каналы";
-        case NavTab::NewsMedia:      return "Новости и СМИ";
-        case NavTab::Shorts:         return "Shorts";
-        case NavTab::Prostokvashino: return "Простоквашино";
-        case NavTab::Sport:          return "Спорт";
-        case NavTab::Bloggers:       return "Для блогеров";
-        case NavTab::Subscriptions:  return "Подписки";
-        case NavTab::History:        return "История просмотра";
-        case NavTab::Playlists:      return "Плейлисты";
-        case NavTab::WatchLater:     return "Смотреть позже";
-        case NavTab::Comments:       return "Комментарии";
-        case NavTab::Liked:          return "Понравилось";
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
+        return -1;
     }
-    return "Главная";
-}
 
-void render_header(AppState& state, const BrandLogo& logo) {
-    ImGuiViewport* viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(viewport->Pos);
-    ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, 56.0f));
+#if defined(__ANDROID__)
+    const char* glsl_version = "#version 300 es";
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#else
+    const char* glsl_version = "#version 130";
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#endif
 
-    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration |
-                             ImGuiWindowFlags_NoMove |
-                             ImGuiWindowFlags_NoSavedSettings |
-                             ImGuiWindowFlags_NoBringToFrontOnFocus;
-
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(18, 22, 26, 255));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 10.0f));
-
-    if (ImGui::Begin("##Header", nullptr, flags)) {
-        // Бургер-кнопка
-        if (ImGui::Button("=", ImVec2(32, 32))) {
-            state.sidebar_open = !state.sidebar_open;
-        }
-        ImGui::SameLine(0.0f, 14.0f);
-
-        // Логотип RutubeYou + красная точка сверху
-        ImVec2 logo_pos = ImGui::GetCursorScreenPos();
-        ImGui::SetWindowFontScale(1.35f);
-        ImGui::TextUnformatted("RUTUBEYOU");
-        ImVec2 text_size = ImGui::CalcTextSize("RUTUBEYOU");
-        ImGui::SetWindowFontScale(1.0f);
-
-        if (logo.show_red_dot) {
-            ImDrawList* draw = ImGui::GetWindowDrawList();
-            ImVec2 dot_center(
-                logo_pos.x + text_size.x + 6.0f + logo.dot_offset_x,
-                logo_pos.y + 6.0f
-            );
-            draw->AddCircleFilled(dot_center, logo.dot_radius, IM_COL32(235, 38, 65, 255));
-        }
-
-        // Поле поиска по центру
-        float search_width = ImGui::GetWindowWidth() * 0.36f;
-        float search_x = (ImGui::GetWindowWidth() - search_width) * 0.5f;
-        ImGui::SameLine(search_x);
-
-        static char search_buf[256] = "";
-        ImGui::SetNextItemWidth(search_width);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 14.0f);
-        if (ImGui::InputTextWithHint("##search", "Поиск", search_buf, sizeof(search_buf))) {
-            state.search_query = search_buf;
-        }
-        ImGui::PopStyleVar();
-
-        // Кнопка "Войти" справа
-        ImGui::SameLine(ImGui::GetWindowWidth() - 96.0f);
-        ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(240, 240, 245, 255));
-        ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(15, 18, 22, 255));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 16.0f);
-        ImGui::Button("Войти", ImVec2(76, 32));
-        ImGui::PopStyleVar();
-        ImGui::PopStyleColor(2);
+    SDL_WindowFlags window_flags = static_cast<SDL_WindowFlags>(
+        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI
+    );
+    SDL_Window* window = SDL_CreateWindow(
+        "RutubeYou",
+        SDL_WINDOWPOS_CENTERED,
+        SDL_WINDOWPOS_CENTERED,
+        1280,
+        720,
+        window_flags
+    );
+    if (!window) {
+        SDL_Quit();
+        return -1;
     }
-    ImGui::End();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
-}
 
-void render_sidebar(AppState& state) {
-    if (!state.sidebar_open) return;
+    SDL_GLContext gl_context = SDL_GL_CreateContext(window);
+    SDL_GL_MakeCurrent(window, gl_context);
+    SDL_GL_SetSwapInterval(1);
 
-    ImGuiViewport* viewport = ImGui::GetMainViewport();
-    float top_offset = 56.0f;
-    ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x, viewport->Pos.y + top_offset));
-    ImGui::SetNextWindowSize(ImVec2(220.0f, viewport->Size.y - top_offset));
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
-    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration |
-                             ImGuiWindowFlags_NoMove |
-                             ImGuiWindowFlags_NoSavedSettings;
+    ImGui::StyleColorsDark();
 
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(18, 22, 26, 255));
-    if (ImGui::Begin("##Sidebar", nullptr, flags)) {
-        auto draw_tab = [&](NavTab tab) {
-            bool selected = (state.active_tab == tab);
-            if (selected) {
-                ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(42, 48, 56, 255));
-            } else {
-                ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 0, 0, 0));
-            }
-            if (ImGui::Button(tab_title(tab).c_str(), ImVec2(-1.0f, 34.0f))) {
-                state.active_tab = tab;
-            }
-            ImGui::PopStyleColor();
-        };
-
-        const std::array<NavTab, 10> main_tabs = {
-            NavTab::Home, NavTab::Catalog, NavTab::CatalogItems,
-            NavTab::MyItems, NavTab::TvChannels, NavTab::NewsMedia,
-            NavTab::Shorts, NavTab::Prostokvashino, NavTab::Sport,
-            NavTab::Bloggers
-        };
-        for (auto tab : main_tabs) draw_tab(tab);
-
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-        ImGui::TextDisabled("Моё");
-        ImGui::Spacing();
-
-        const std::array<NavTab, 6> my_tabs = {
-            NavTab::Subscriptions, NavTab::History, NavTab::Playlists,
-            NavTab::WatchLater, NavTab::Comments, NavTab::Liked
-        };
-        for (auto tab : my_tabs) draw_tab(tab);
+    // Подгружаем кириллический шрифт (положи свой .ttf в assets/fonts/main.ttf)
+    if (std::filesystem::exists("assets/fonts/main.ttf")) {
+        io.Fonts->AddFontFromFileTTF("assets/fonts/main.ttf", 18.0f, nullptr, io.Fonts->GetGlyphRangesCyrillic());
+    } else if (std::filesystem::exists("C:\\Windows\\Fonts\\arial.ttf")) {
+        io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\arial.ttf", 18.0f, nullptr, io.Fonts->GetGlyphRangesCyrillic());
     }
-    ImGui::End();
-    ImGui::PopStyleColor();
-}
 
-void render_chips_bar(AppState& state) {
-    ImGuiViewport* viewport = ImGui::GetMainViewport();
-    float left_offset = state.sidebar_open ? 220.0f : 0.0f;
-    ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x + left_offset, viewport->Pos.y + 56.0f));
-    ImGui::SetNextWindowSize(ImVec2(viewport->Size.x - left_offset, 48.0f));
+    ImGui_ImplSDL2_InitForOpenGL(window, gl_context);
+    ImGui_ImplOpenGL3_Init(glsl_version);
 
-    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration |
-                             ImGuiWindowFlags_NoMove |
-                             ImGuiWindowFlags_NoSavedSettings |
-                             ImGuiWindowFlags_HorizontalScrollbar;
+    rutubeyou::App app;
+    bool running = true;
 
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(14, 17, 21, 255));
-    if (ImGui::Begin("##Chips", nullptr, flags)) {
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 14.0f);
-        for (size_t i = 0; i < state.chips.size(); ++i) {
-            const std::string& chip = state.chips[i];
-            bool active = (state.active_chip == chip);
-            if (active) {
-                ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(235, 238, 242, 255));
-                ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(15, 18, 22, 255));
-            } else {
-                ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(34, 40, 48, 255));
-                ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(230, 234, 240, 255));
+    while (running) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            ImGui_ImplSDL2_ProcessEvent(&event);
+            if (event.type == SDL_QUIT) {
+                running = false;
             }
-            if (ImGui::Button(chip.c_str(), ImVec2(0.0f, 30.0f))) {
-                state.active_chip = chip;
-            }
-            ImGui::PopStyleColor(2);
-            if (i + 1 < state.chips.size()) {
-                ImGui::SameLine(0.0f, 8.0f);
+            if (event.type == SDL_WINDOWEVENT &&
+                event.window.event == SDL_WINDOWEVENT_CLOSE &&
+                event.window.windowID == SDL_GetWindowID(window)) {
+                running = false;
             }
         }
-        ImGui::PopStyleVar();
+
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplSDL2_NewFrame();
+        ImGui::NewFrame();
+
+        app.tick();
+
+        ImGui::Render();
+        glViewport(0, 0, static_cast<int>(io.DisplaySize.x), static_cast<int>(io.DisplaySize.y));
+        glClearColor(0.05f, 0.06f, 0.08f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        SDL_GL_SwapWindow(window);
     }
-    ImGui::End();
-    ImGui::PopStyleColor();
+
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui_ImplSDL2_Shutdown();
+    ImGui::DestroyContext();
+
+    SDL_GL_DeleteContext(gl_context);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return 0;
 }
-
-void render_empty_tab_view(const AppState& state) {
-    ImGuiViewport* viewport = ImGui::GetMainViewport();
-    float left_offset = state.sidebar_open ? 220.0f : 0.0f;
-    float top_offset = 104.0f;
-
-    ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x + left_offset, viewport->Pos.y + top_offset));
-    ImGui::SetNextWindowSize(ImVec2(viewport->Size.x - left_offset, viewport->Size.y - top_offset));
-
-    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration |
-                             ImGuiWindowFlags_NoMove |
-                             ImGuiWindowFlags_NoSavedSettings;
-
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(14, 17, 21, 255));
-    if (ImGui::Begin("##Content", nullptr, flags)) {
-        ImGui::SetCursorPos(ImVec2(32.0f, 32.0f));
-        ImGui::SetWindowFontScale(1.6f);
-        ImGui::Text("%s", tab_title(state.active_tab).c_str());
-        ImGui::SetWindowFontScale(1.0f);
-
-        ImGui::SetCursorPos(ImVec2(32.0f, 74.0f));
-        ImGui::TextDisabled("Категория: %s", state.active_chip.c_str());
-
-        ImGui::SetCursorPos(ImVec2(32.0f, 108.0f));
-        ImGui::TextDisabled("Пустая вкладка (UI-каркас без видео)");
-    }
-    ImGui::End();
-    ImGui::PopStyleColor();
-}
-
-} // namespace rutubeyou::uiShorts
