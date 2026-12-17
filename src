@@ -1,0 +1,48 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace rutubeyou {
+
+enum class NavTab {
+    Home,
+    Catalog,
+    MyStuff,
+    CatalogItems,
+    MyItems,
+    TvChannels,
+    NewsMedia,
+    Shorts,
+    Prostokvashino,
+    Sport,
+    Bloggers,
+    Subscriptions,
+    History,
+    Playlists,
+    WatchLater,
+    Comments,
+    Liked
+};
+
+struct AppState {
+    NavTab active_tab = NavTab::Home;
+    std::string active_chip = "Все";
+    std::string search_query;
+    bool sidebar_open = true;
+
+    std::vector<std::string> chips = {
+        "Все",
+        "Фильмы",
+        "Сериалы",
+        "Детям",
+        "Музыка",
+        "ТВ-каналы",
+        "Аудиокниги",
+        "Топ-блогеры",
+        "Спорт",
+        "Трансляции"
+    };
+};
+
+} // namespace rutubeyou
